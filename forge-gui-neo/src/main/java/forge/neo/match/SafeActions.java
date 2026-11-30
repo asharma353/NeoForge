@@ -708,6 +708,9 @@ public final class SafeActions {
                 ui.setOverlooked(!paymentMode && getYieldController()
                         .getBoolPref(FPref.UI_SHOW_ACTIONABLE_HIGHLIGHTS) ? overlooked : List.of());
             }
+            if (!paymentMode) {
+                AdviserLog.write(getPlayer(), out);
+            }
             return out;
         }
 
