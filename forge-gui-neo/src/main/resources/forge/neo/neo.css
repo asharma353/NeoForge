@@ -4330,7 +4330,12 @@
     -fx-effect: dropshadow(gaussian, rgba(220,137,57,.25), 14, .15, 0, 0);
 }
 .table-root .action-bar .btn-primary:hover { -fx-background-color: #f2c77c; }
-.table-root .action-bar .btn-primary:disabled { -fx-opacity: .4; -fx-effect: null; }
+/* Apagado = GRIS, no ambar atenuado: con solo opacidad seguia pareciendo
+   pulsable (un OK inactivo se tomo por activo). */
+.table-root .action-bar .btn-primary:disabled {
+    -fx-background-color: #343b43; -fx-text-fill: #7d858f; -fx-border-color: #4a525b;
+    -fx-opacity: 1; -fx-effect: null;
+}
 /* Te toca a ti (ActionBar.AWAITING, Discord 12-11-2026): el motor espera algo
    tuyo. Rojo porque lo pidio el jugador y porque el ambar ya es el borde de
    siempre de esta barra: no se distinguiria. */
