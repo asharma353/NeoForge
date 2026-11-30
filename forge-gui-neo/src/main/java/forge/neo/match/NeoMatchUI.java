@@ -6496,6 +6496,20 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
     /** Mientras se procesan unos botones aparcados: que no se vuelvan a aparcar. */
     private static final ThreadLocal<Boolean> FLUSHING_EARLY = ThreadLocal.withInitial(() -> false);
 
+    // custom (keep-hand fault): parked buttons could reach the bar AFTER newer buttons and replace them
+    // (the bar then showed "OK"/"Cancel" inactive while the engine waited). Each engine call gets a
+    // number; a parked call keeps its number, and a call older than one already handled is dropped.
+    private final java.util.concurrent.atomic.AtomicLong buttonsSeq = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong buttonsHandled = new java.util.concurrent.atomic.AtomicLong();
+    private static final ThreadLocal<Long> FLUSH_SEQ = new ThreadLocal<>();
+    /** Solo en el hilo de interfaz. */
+    private long buttonsShown;
+
+    /** Whether button update {@code seq} is older than {@code newest} already handled, so it must be dropped. */
+    static boolean staleButtons(final long seq, final long newest) {
+        return seq < newest;
+    }
+
     /** Procesa los botones aparcados de esa pregunta, si siguen ahi. */
     private void flushEarlyButtons(final Object asked) {
         final Object[] b;
@@ -6507,11 +6521,13 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             earlyButtons = null;
         }
         FLUSHING_EARLY.set(true);
+        FLUSH_SEQ.set((Long) b[7]);
         try {
             updateButtons((PlayerView) b[1], (String) b[2], (String) b[3],
                     (Boolean) b[4], (Boolean) b[5], (Boolean) b[6]);
         } finally {
             FLUSHING_EARLY.set(false);
+            FLUSH_SEQ.remove();
         }
     }
 
@@ -6529,6 +6545,8 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             replayButtons(okLabel, cancelLabel, okEnabled, cancelEnabled);
             return;
         }
+        final Long parkedSeq = FLUSHING_EARLY.get() ? FLUSH_SEQ.get() : null;
+        final long seq = parkedSeq != null ? parkedSeq : buttonsSeq.incrementAndGet();
         // Una pregunta nueva (el pago, sin ir mas lejos): la prevision de la
         // mano ya no vale, y el pago trae la suya.
         if (!tapPreviewIds.isEmpty()) {
@@ -6550,10 +6568,13 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         if (!FLUSHING_EARLY.get() && (asked instanceof GuestAsk
                 || asked instanceof forge.gamemodes.match.input.InputBase && asked != selectionFor)) {
             synchronized (this) {
-                earlyButtons = new Object[] {asked, owner, okLabel, cancelLabel, okEnabled, cancelEnabled, focusOk};
+                earlyButtons = new Object[] {asked, owner, okLabel, cancelLabel, okEnabled, cancelEnabled, focusOk, seq};
             }
             forge.util.ThreadUtil.delay(EARLY_BUTTONS_WAIT_MS, () -> flushEarlyButtons(asked));
             return;
+        }
+        if (staleButtons(seq, buttonsHandled.accumulateAndGet(seq, Math::max))) {
+            return; // a newer update of the engine is already handled
         }
         cancelStaleAwaitIfGuest();
         final DetailLog detailLog = detail;
@@ -6726,6 +6747,10 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             final UiDispatcher ui = uiDispatcher();
             if (ui != null) {
                 ui.runLater(() -> {
+                    if (staleButtons(seq, buttonsShown)) {
+                        return;
+                    }
+                    buttonsShown = seq;
                     table.getActionBar().setButtons(shownOk, cancelLabel, okEnabled, cancelEnabled);
                     table.getActionBar().setPlayerChoices(playerChoices);
                     table.getActionBar().setResolveAll(resolveAll > 0
@@ -10363,7 +10388,9 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
     }
 
     public boolean hasStop(final boolean mine, final PhaseType phase) {
-        return (mine ? stops : theirStops).contains(phase);
+        // custom: your own Main 1 always stops. One click on the phase bar removed that stop,
+        // and the game then passed every turn with no card played and no message.
+        return mine && phase == PhaseType.MAIN1 || (mine ? stops : theirStops).contains(phase);
     }
 
     /**
@@ -10386,7 +10413,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         // El motor pasa el jugador del TURNO (PlayerControllerHuman), no a quien
         // pregunta: con eso se elige la lista.
         final boolean mine = player == null || isLocalPlayer(player) || localTeammate(player);
-        if ((mine ? stops : theirStops).contains(phase)) {
+        if (hasStop(mine, phase)) {
             // Con parada ya tienes prioridad: solo se apunta lo que se puede
             // lanzar desde fuera de la mano, para no parar luego por ello.
             if (!forge.gui.FThreads.isGuiThread()

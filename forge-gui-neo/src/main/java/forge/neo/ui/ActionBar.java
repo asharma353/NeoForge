@@ -295,6 +295,8 @@ public class ActionBar extends VBox {
      */
     public void setButtons(final String okLabel, final String cancelLabel,
                            final boolean okEnabled, final boolean cancelEnabled) {
+        // Temporary recorder for the keep-hand button fault (tasks/todo.md, fix 1). Remove with the fix.
+        if (Boolean.getBoolean("neo.trace.choices")) System.out.println("[DEBUG-kh1] setButtons " + okLabel + "/" + cancelLabel + " " + okEnabled + "/" + cancelEnabled + " bar@" + System.identityHashCode(this));
         ok.setText(okLabel == null || okLabel.isBlank() ? NeoText.get("action.ok") : okLabel);
         cancel.setText(cancelLabel == null || cancelLabel.isBlank()
                 ? NeoText.get("common.cancel") : cancelLabel);
