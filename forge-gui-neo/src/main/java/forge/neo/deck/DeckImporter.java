@@ -53,7 +53,8 @@ public final class DeckImporter {
      * @param text texto pegado de la decklist
      * @param name nombre con el que guardar el mazo
      */
-    public static Result importCommander(final String text, final String name) {
+    public static Result importCommander(final String pasted, final String name) {
+        final String text = archidektLines(pasted);
         final Result first = importOnce(text, name);
         if (first.unknown == 0) {
             return first;
@@ -120,6 +121,39 @@ public final class DeckImporter {
             out.append(now);
         }
         return changed ? out.toString() : null;
+    }
+
+    /** custom: Archidekt's default export line, "1x Name (set) 123 *F* [Category{top},Other] ^Tag^". */
+    private static final java.util.regex.Pattern ARCHIDEKT = java.util.regex.Pattern.compile(
+            "^(\\s*\\d+x?\\s+.+?(?:\\s+\\(\\w+\\)(?:\\s+[^\\s\\[*^]\\S*)?)?)"
+            + "(?:\\s+\\*\\w+\\*)?(?:\\s+\\[([^\\]]*)\\])?(?:\\s+\\^.*\\^)?\\s*$");
+
+    /**
+     * custom: the reader of Forge drops a line that has a printing and then a "[Category]",
+     * with no message, so a pasted Archidekt deck came in empty. This removes the category,
+     * the foil mark and the tag. A card in a "Commander" category goes last after a blank
+     * line (the form that the reader knows). A card in a category out of the deck is removed.
+     */
+    static String archidektLines(final String text) {
+        if (text == null || !text.contains("[")) {
+            return text;
+        }
+        final StringBuilder main = new StringBuilder();
+        final StringBuilder commander = new StringBuilder();
+        for (final String line : text.split("\r?\n", -1)) {
+            final java.util.regex.Matcher m = ARCHIDEKT.matcher(line);
+            final String category = m.matches() ? m.group(2) : null;
+            if (category == null) {
+                main.append(line).append('\n');
+            } else if (category.contains("{noDeck}")) {
+                continue; // Maybeboard and such
+            } else if (category.matches("(?i)(.*,)?commander\\b.*")) {
+                commander.append(m.group(1)).append('\n');
+            } else {
+                main.append(m.group(1)).append('\n');
+            }
+        }
+        return commander.length() == 0 ? main.toString() : main + "\n" + commander;
     }
 
     /** "Comet Storm [P10]": lo que deja el lector en una desconocida con edicion. */

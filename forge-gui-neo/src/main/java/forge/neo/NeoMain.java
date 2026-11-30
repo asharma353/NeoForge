@@ -1031,6 +1031,18 @@ public final class NeoMain {
 
     /** Importa una decklist pegada y la guarda como mazo de Commander. */
     private static void importDeck(final String file, final String name) {
+        // custom: "import --url=<deck link>" reads a deck link and prints the result. Nothing is saved.
+        final String url = System.getProperty("neo.import.url");
+        if (url != null) {
+            try {
+                final Deck d = forge.deck.NeoDeckUrlLoader.load(url);
+                System.out.println("  URL OK '" + d.getName() + "' main=" + d.getMain().countAll()
+                        + " commander=" + d.getCommanders());
+            } catch (final java.io.IOException e) {
+                System.out.println("  URL FAIL " + e.getMessage());
+            }
+            return;
+        }
         if (file == null) {
             System.out.println("  Uso: import --file=lista.txt [--name=nombre]");
             return;
