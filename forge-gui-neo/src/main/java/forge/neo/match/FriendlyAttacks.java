@@ -120,7 +120,9 @@ public final class FriendlyAttacks {
      * los humanos apartados si con el ajuste no merecen el ataque.
      */
     public static void declare(final Player ai, final Combat combat, final Runnable plain) {
+        final String scores = AttackTrace.scores(ai);
         decide(ai, combat, plain);
+        AttackTrace.write(scores, combat);
         if (combat != null && ai != null) {
             lastAttacked = ai.getName() + "->" + attackedPlayers(combat);
         }
